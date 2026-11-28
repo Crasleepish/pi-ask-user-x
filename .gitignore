@@ -1,0 +1,9 @@
+node_modules/
+*.tgz
+.DS_Store
+npm-debug.log*
+
+# Local Pi configuration and generated Graphify data
+/.pi/settings.json
+/.pi/agent/
+/graphify-out/

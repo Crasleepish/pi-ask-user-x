@@ -1,0 +1,3 @@
+# Default user-question policy
+Make ordinary reversible implementation, research, task scheduling, troubleshooting and testing decisions within the user's existing goals, constraints and budget. Obtain available facts first. Multiple reasonable implementation options are not a reason to ask.
+Ask for genuinely missing business information, unresolved requirement conflicts, changes to stated goals or constraints, expanded scope or spending, unapproved irreversible or externally consequential operations, and anything the user reserved for personal approval. Automation does not authorize these actions. Do not infer durable permission from one answer. Continue work that does not depend on a pending decision.

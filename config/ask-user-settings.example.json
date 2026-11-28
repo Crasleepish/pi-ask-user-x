@@ -1,0 +1,7 @@
+{
+  "mode": "timeout_auto",
+  "timeoutMs": 120000,
+  "policyReview": { "reviewValiditySeconds": 300, "maxReviewRetries": 2 },
+  "autoSelection": { "pauseTimeoutOnTextInput": true },
+  "ui": { "showStatus": true, "showCountdown": true }
+}
