@@ -14,7 +14,7 @@ import type {
    Theme,
 } from "@earendil-works/pi-coding-agent";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
-import { Type, type TUnsafe } from "@sinclair/typebox";
+import { Type, type TUnsafe } from "typebox";
 import {
    Container,
    type Component,
@@ -70,11 +70,10 @@ const ASK_USER_VERSION: string = (_require("./package.json") as { version: strin
  * function-calling API rejects the union form. Local copy of pi-ai's StringEnum
  * to avoid a peer dependency for one helper.
  *
- * Some hosts (oh-my-pi) alias `@sinclair/typebox` to a shim whose `Type.Unsafe`
- * returns a plain object that `Type.Optional` cannot wrap (issue #38). On those
- * hosts a union of literals is a real runtime schema *and* already collapses to
- * the flat enum form, so we probe the builder and pick whichever path it
- * supports. `builder` is injectable for tests only.
+ * A TypeBox compatibility shim may have `Type.Unsafe` return a plain object
+ * that `Type.Optional` cannot wrap (upstream issue #38). Such a builder can
+ * still produce a runtime schema with a union of literals that collapses to a
+ * flat enum. `builder` is injectable for tests only.
  */
 export type StringEnumBuilder = Pick<typeof Type, "Unsafe" | "Optional" | "Union" | "Literal">;
 
@@ -3354,16 +3353,16 @@ export default function(pi: ExtensionAPI, hooks?: { execute: AskHook }) {
    // runtime for older transcripts. See issue #22.
    const optionSchema = Type.Object({
       id: Type.Optional(Type.String({ description: "Stable option ID for a structured recommendation" })),
-      title: Type.String({ description: "Short title for this option" }),
+      title: Type.String({ description: "Short option title with no recommendation marker; do not append '(Recommended)' or '（推荐）'." }),
       description: Type.Optional(
-         Type.String({ description: "Longer description explaining this option" }),
+         Type.String({ description: "Explain this option. Put the rationale for recommending it in recommendation.reason." }),
       ),
    });
 
    const recommendationSchema = Type.Object({
-      optionIds: Type.Array(Type.String(), { description: "IDs of the options you recommend" }),
-      reason: Type.String({ description: "Why you recommend these options" }),
-   });
+      optionIds: Type.Array(Type.String(), { description: "Matching options[].id values, not titles. Use exactly one ID for single-select." }),
+      reason: Type.String({ description: "Why you recommend the selected option IDs." }),
+   }, { description: "Optional structured recommendation for this question. Omit if none is reliable; do not mark option text instead." });
 
    // Asks the user, so only the model may call it; codemode scripts cannot open prompts. Pi types `exposure` from
    // 1.0 and older hosts ignore it, so it is spread in to keep the definition valid against every supported host.
@@ -3381,7 +3380,7 @@ export default function(pi: ExtensionAPI, hooks?: { execute: AskHook }) {
       promptGuidelines: hooks ? [
          "Gather context and ask only when the decision still needs user input.",
          "If ask_user returns a reviewId, review the guidance before retrying; include the reviewId and a necessityReason if a question is still needed.",
-         "Use stable option IDs and a structured recommendation when you have one; do not invent a recommendation.",
+         "If you recommend a choice, set stable options[].id values and use recommendation: {optionIds, reason} on that question (inside each questions[] entry for a batch). Never append '(Recommended)' or '（推荐）' to option titles. Omit recommendation if none is reliable.",
          "Use questions only for 2-4 independent decisions; the top-level question is just a heading.",
       ] : [
          "Before calling ask_user, gather context with tools (read/web/ref) and pass a short summary via the context field.",

@@ -7,7 +7,7 @@ import { after, test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { makeAsk } from '../src/ask.ts';
 import { defaults, loadSettings, projectIdentity, saveSettings } from '../src/config.ts';
-import { binding, decision, recommendationResult } from '../src/decision.ts';
+import { binding, decision, recommendationMarks, recommendationResult } from '../src/decision.ts';
 import { PendingDecisions } from '../src/pending.ts';
 import { DEFAULT_POLICY, Policy, type Rule } from '../src/policy.ts';
 import { Reviews } from '../src/review.ts';
@@ -81,6 +81,17 @@ test('blocking rules, inactive candidates, bindings and authoritative Markdown c
    const guard=create(f.policy,{effect:'always_ask',category:'other-category',content:'User approval must always be obtained.'},true);
    assert.deepEqual(recommendationResult(d,f.policy.snapshot()),{reason:'human_decision_required'});
    assert.throws(()=>f.policy.command('disable',{id:guard.ruleId,version:1}),/User-authored/);
+   f.db.close();
+});
+
+test('option titles with recommendation suffixes do not supply a recommendation',()=>{
+   const f=fresh();
+   const d=decision({...draft,recommendation:undefined,options:[{id:'keep',title:'Keep（推荐）'},{id:'discard',title:'Discard (Recommended)'}]});
+   assert.equal(recommendationMarks(d),undefined);
+   assert.deepEqual(recommendationResult(d,f.policy.snapshot()),{reason:'no_recommendation'});
+   assert.deepEqual(d.options.map(o=>o.title),['Keep（推荐）','Discard (Recommended)']);
+   const explicit=decision({...draft,options:d.options,recommendation:{optionIds:['discard'],reason:'Discard is reversible in this fixture.'}});
+   assert.deepEqual(recommendationMarks(explicit),new Set(['discard']));
    f.db.close();
 });
 

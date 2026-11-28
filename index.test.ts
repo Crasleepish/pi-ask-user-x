@@ -202,7 +202,7 @@ beforeAll(() => {
       },
    }));
 
-   mock.module("@sinclair/typebox", () => ({
+   mock.module("typebox", () => ({
       Type: {
          Object: (value: unknown) => value,
          String: (value?: unknown) => value,

@@ -1,4 +1,4 @@
-import { Type } from '@sinclair/typebox';
+import { Type } from 'typebox';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { integer, obj, text } from './config.ts';
 import { goalWaitGuide } from './goal.ts';
@@ -49,7 +49,7 @@ export function registerTools(pi:ExtensionAPI,s:Services) {
    });
    pi.registerTool({name:'pending_decision',label:'Pending Decision',exposure:'model-only',
       description:'Persist or manage a deferred decision. create {decision:{question,options?,decisionKey?,requiresHumanDecision?},blocking?,goalId?,evidence?}; list/get; update {id,version,patch}; resolve only under a verified exact delegate rule {id,version,ruleId,ruleVersion,answer,reason}; dismiss obsolete items; acknowledge {id,version,summary} after applying.',
-      promptGuidelines:['Continue all work that does not depend on a deferred decision. Apply delivered decisions only to their stated scope and acknowledge the exact version after checking previous work; never invent a user response.', goalWaitGuide],
+      promptGuidelines:['Continue all work that does not depend on a deferred decision. Apply delivered decisions only to their stated scope and acknowledge the exact version after checking previous work; never invent a user response.', 'When creating a decision with a reliable recommendation, set recommendation: {optionIds, reason} on the question and match options[].id. Do not append recommendation labels to option titles.', goalWaitGuide],
       parameters:pendingSchema,
       async execute(toolCallId,p,signal,_,ctx) {
          signal?.throwIfAborted();

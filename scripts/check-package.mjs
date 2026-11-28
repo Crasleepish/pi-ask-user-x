@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+assert.equal(manifest.peerDependencies?.typebox, "*", "Pi supplies TypeBox at runtime");
+assert.equal(manifest.dependencies?.typebox, undefined, "Do not install a separate runtime TypeBox");
+for (const section of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
+  assert.equal(manifest[section]?.["@sinclair/typebox"], undefined, `Use typebox instead of the legacy name in ${section}`);
+}
 
 const packed = JSON.parse(execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
   encoding: "utf8",

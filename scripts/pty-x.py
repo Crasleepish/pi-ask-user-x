@@ -26,11 +26,11 @@ def screen():
     return ansi.sub("", raw.decode(errors="replace"))
 
 
-def wait_for(needle, timeout=12):
+def wait_for(needle, timeout=12, start=0):
     global raw
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        if needle in screen():
+        if needle in screen()[start:]:
             return
         if not select.select([fd], [], [], 0.1)[0]:
             continue
@@ -47,7 +47,53 @@ def send(data):
     os.write(fd, data)
 
 
-try:
+def choose(label, moves=b""):
+    if moves:
+        start = len(screen())
+        send(moves)
+        wait_for(f"→ {label}", start=start)
+    else:
+        wait_for(f"→ {label}")
+    send(b"\r")
+
+
+def pending_project_delegate():
+    down = b"\x1b[B"
+    up = b"\x1b[A"
+    left = b"\x1b[D"
+    wait_for("Ask: manual")
+    send(b"/ask-user pending\r")
+    wait_for("Pending decisions")
+    choose("decision_", down * 2)
+    wait_for("Authorize Agent to decide")
+    if mode == "pending-delegate":
+        choose("Authorize Agent to decide", down * 2)
+    else:
+        choose("Choose options", down)
+        choose("Keep [keep]")
+    wait_for("User note (optional")
+    send(b"\r")
+    wait_for("Apply to future decisions?")
+    choose("project", down)
+    wait_for("Future rule effect")
+    choose("delegate")
+    wait_for("Write the exact future authorization or constraint")
+    # The editor starts after the closing brace. Fill reason and content while
+    # preserving the prefilled project/category/binding in this fixture.
+    send(up * 3 + b"\x05" + left * 2 + b"Either fixture is reversible.")
+    send(up + b"\x05" + left * 2 + b"Allow the Agent to choose this exact fixture.")
+    send(b"\r")
+    wait_for("This decision is not yet submitted")
+    choose("Review and submit now", down)
+    wait_for("Review 1 decision (not yet submitted) (Enter to continue")
+    send(b"\r")
+    wait_for("Submit the 1 reviewed decision(s) now?")
+    choose("Yes")
+    wait_for("queued for delivery")
+    print(f"Pi PTY: {mode} submitted a project delegate rule and decision directly after preview and confirmation.")
+
+
+def ask_fixture():
     wait_for("Ask: timeout_auto")
     send(b"Run the reviewed TUI fixture.\r")
     wait_for("Ctrl+T wait")
@@ -61,6 +107,13 @@ try:
         wait_for("Ask-user status")
         send(b"\x1b")
     print(f"Pi PTY: {mode} answered through real terminal; countdown displayed.")
+
+
+try:
+    if mode in ("pending", "pending-delegate"):
+        pending_project_delegate()
+    else:
+        ask_fixture()
 finally:
     try:
         os.kill(pid, signal.SIGTERM)

@@ -43,6 +43,15 @@ function profile({mode='manual',timeoutMs=2500,policy=true}={}){
 function options(p,rpc=false){return {cwd:p.cwd,env:{...process.env,HOME:p.home,PI_CODING_AGENT_DIR:p.agent,PI_SKIP_VERSION_CHECK:'1',PI_TELEMETRY:'0',PI_ASK_USER_X_RPC_UI:rpc?'1':'0',TERM:'xterm-256color'}};}
 const args=['--no-extensions','--no-skills','--no-prompt-templates','-e',resolve(process.env.ASK_USER_TEST_EXTENSION ?? 'extension.ts'),'--provider','fixture','--model','fixture'];
 const track=p=>{processes.add(p);p.once('exit',()=>processes.delete(p));return p;};
+async function runTui(p,mode) {
+   const tui=track(spawn('python3',[resolve('scripts/pty-x.py'),cli,JSON.stringify(args),mode],options(p)));
+   const terminal=await new Promise((resolve,reject)=>{
+      let output='';tui.stdout.on('data',c=>output+=c);tui.stderr.on('data',c=>output+=c);tui.on('error',reject);
+      tui.once('exit',code=>code===0?resolve(output):reject(Error(`TUI ${mode} check failed (${code}): ${output}`)));
+   });
+   if(serverError) throw serverError;
+   console.log(terminal.trim());
+}
 function rpc(p,reachable=false,extensionArgs=[]){
    const cp=track(spawn(cli,[...args,...extensionArgs,'--mode','rpc'],options(p,reachable)));
    const messages=[];let stderr='';
@@ -243,24 +252,41 @@ try {
 
    const p4=profile({mode:'timeout_auto',timeoutMs:15000});
    reset(scriptAsk({source:'user',extra:(_b,r)=>assert.deepEqual(r.answer,{kind:'selection',selections:['Keep']})}));
-   const tui=track(spawn('python3',[resolve('scripts/pty-x.py'),cli,JSON.stringify(args),'overlay'],options(p4)));
-   const terminal=await new Promise((resolve,reject)=>{
-      let output='';tui.stdout.on('data',c=>output+=c);tui.stderr.on('data',c=>output+=c);tui.on('error',reject);
-      tui.once('exit',code=>code===0?resolve(output):reject(Error(`TUI check failed (${code}): ${output}`)));
-   });
-   if(serverError)throw serverError;
-   assert.equal(requests.length,3); console.log(terminal.trim());
+   await runTui(p4,'overlay');
+   assert.equal(requests.length,3);
 
    const p5=profile({mode:'timeout_auto',timeoutMs:15000});
    const inline={question:'Type the fixture label',displayMode:'inline'};
    reset(scriptAsk({ask:inline,source:'user',extra:(_b,r)=>assert.deepEqual(r.answer,{kind:'freeform',text:'fixture text'})}));
-   const tui2=track(spawn('python3',[resolve('scripts/pty-x.py'),cli,JSON.stringify(args),'inline'],options(p5)));
-   const terminal2=await new Promise((resolve,reject)=>{
-      let output='';tui2.stdout.on('data',c=>output+=c);tui2.stderr.on('data',c=>output+=c);tui2.on('error',reject);
-      tui2.once('exit',code=>code===0?resolve(output):reject(Error(`TUI check failed (${code}): ${output}`)));
-   });
-   if(serverError)throw serverError;
-   assert.equal(requests.length,3); console.log(terminal2.trim());
+   await runTui(p5,'inline');
+   assert.equal(requests.length,3);
+
+   for(const delegate of [false,true]) {
+      const p6=profile({policy:false});
+      let p6Id;
+      reset((body,res,n)=>{
+         if(n===1) return sendTool(res,'pending_decision',{action:'create',decision:question},'call_tui_pending');
+         const result=payload(body); assert.equal(result.status,'deferred'); p6Id=result.pendingId;
+         return sendText(res,'Pending fixture created.');
+      });
+      const author=rpc(p6);
+      author.send({id:'create',type:'prompt',message:'Create a pending decision for a management UI test.'});
+      await author.until(x=>x.type==='agent_end');
+      await author.stop();
+      assert.ok(p6Id);
+      await runTui(p6,delegate?'pending-delegate':'pending');
+      const p6Db=dbFor(p6);
+      const submitted=JSON.parse(p6Db.prepare('SELECT body FROM pending WHERE id=?').get(p6Id).body);
+      const linked=JSON.parse(p6Db.prepare('SELECT body FROM rules').get().body);
+      p6Db.close();
+      assert.equal(submitted.status,'resolved');
+      assert.equal(submitted.resolution.source,delegate?'user_delegated':'user');
+      assert.deepEqual(submitted.resolution.answer,delegate?null:{kind:'selection',selections:['Keep']});
+      assert.equal(linked.scope,'project');
+      assert.equal(linked.effect,'delegate');
+      assert.equal(linked.binding,submitted.delegationBinding);
+      assert.equal(linked.content,'Allow the Agent to choose this exact fixture.');
+   }
 
    if (process.env.ASK_USER_TEST_GOAL_ENTRY) {
       const gp=profile({policy:false});
